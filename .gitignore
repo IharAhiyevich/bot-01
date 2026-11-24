@@ -1,0 +1,13 @@
+# Секреты
+token.mjs
+.env
+
+# Настройки IDE и инструментов
+.idea/
+.claude/
+
+# Зависимости
+node_modules/
+
+# Системные файлы macOS
+.DS_Store
