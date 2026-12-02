@@ -1,0 +1,35 @@
+@startuml UC_GetWeather
+title Сценарий — Погода в городе (/weather)
+
+actor "Пользователь" as user
+participant "Бот" as bot
+
+== Запрос погоды ==
+
+user -> bot : Отправляет /weather <город>\nнапример /weather Минск
+activate bot
+alt Город найден
+    bot --> user : "🌤 Минск, Belarus (2026-11-11 14:30)\nПасмурно, 3°C (ощущается как -0.4°C)\nВетер 14.4 км/ч, влажность 81%"
+else Город не указан (/weather)
+    bot --> user : "🤔 Не указан город."\n"Формат: /weather <город>\nНапример: /weather Минск"
+else Город не найден (/weather Nowhereville)
+    bot --> user : "❌ Не нашёл город «Nowhereville»."\n"Формат: /weather <город>\nНапример: /weather Минск"
+else Сервис погоды недоступен или любая другая ошибка
+    bot --> user : "⚠️ Сервис погоды сейчас недоступен, попробуй позже."
+end
+deactivate bot
+
+note right of bot
+    Город — весь текст после команды,
+    может быть из нескольких слов (New York, Нижний Новгород).
+    Город можно писать по-русски или по-английски.
+    Описание погоды — на русском.
+    Причину сбоя сервиса пользователю не раскрываем.
+end note
+
+note over user, bot
+    Регистр команды не важен (/Weather = /weather).
+    В группе: /weather@имя_бота Минск
+end note
+
+@enduml

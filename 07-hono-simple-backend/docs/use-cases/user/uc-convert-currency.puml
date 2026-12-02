@@ -1,0 +1,37 @@
+@startuml UC_ConvertCurrency
+title Сценарий — Конвертация валют (/convert)
+
+actor "Пользователь" as user
+participant "Бот" as bot
+
+== Запрос конвертации ==
+
+user -> bot : Отправляет /convert <сумма> <из валюты> <в валюту>\nнапример /convert 100 USD EUR
+activate bot
+alt Запрос корректный
+    bot --> user : "💱 100 USD = 89.318 EUR\nКурс на 2026-11-10: 1 USD = 0.89318 EUR"
+else Не хватает параметров или неверный формат\n(/convert, /convert abc USD EUR, /convert 100 USD)
+    bot --> user : "🤔 Не понял запрос."\n"Формат: /convert <сумма> <из валюты> <в валюту>\nНапример: /convert 100 USD EUR"
+else Валюта неизвестна (/convert 100 USD XXX)
+    bot --> user : "❌ Не знаю такую валюту (…)."\n"Формат: /convert <сумма> <из валюты> <в валюту>\nНапример: /convert 100 USD EUR"
+else Сервис курсов недоступен
+    bot --> user : "⚠️ Сервис курсов сейчас недоступен, попробуй позже."
+end
+deactivate bot
+
+note right of bot
+    Сумма — положительное число,
+    дробная часть через точку или запятую (12.5 / 12,5).
+    Коды валют (USD, EUR, RUB, BTC) — без учёта регистра.
+    Одинаковые валюты — курс 1.
+    Результат — не более 4 знаков после запятой,
+    разряды тысяч разделяются (1,152.375).
+    Дата — дата курса (в выходные может быть не сегодняшней).
+end note
+
+note over user, bot
+    Регистр команды не важен (/Convert = /convert).
+    В группе: /convert@имя_бота 12,5 EUR RUB
+end note
+
+@enduml

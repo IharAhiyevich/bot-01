@@ -7,7 +7,7 @@ const PORT = Number(process.env.PORT ?? 3111);
 serve({fetch: httpApp.fetch, port: PORT}, async (info) => {
     console.log(`Server is running on http://localhost:${info.port}`);
 
-    const webhookUrl = "https://movers-deputy-thin-developments.trycloudflare.com" + "/telegram/webhook";
+    const webhookUrl = "https://communication-tongue-president-chapter.trycloudflare.com" + "/telegram/webhook";
     const result = await telegramApiClient.setWebhook(webhookUrl)
     console.log("setWebhook:", result);
 });

@@ -2,9 +2,9 @@
   "name": "07-hono-simple-backend",
   "version": "1.0.0",
   "description": "",
-  "main": "index.mjs",
+  "main": "src/index.mjs",
   "scripts": {
-    "start": "node index.mjs",
+    "start": "node src/index.mjs",
     "tunnel": "cloudflared tunnel --url http://localhost:3111"
   },
   "keywords": [],

@@ -1,5 +1,5 @@
 import {Hono} from "hono";
-import {WEBHOOK_SECRET} from "../../token.mjs";
+import {WEBHOOK_SECRET} from "../../../token.mjs";
 import {echoMessageUseCase} from "../application/echo-message-use-case.mjs";
 
 // Mounted under /telegram in httpApp, so this route is POST /telegram/webhook
