@@ -2,11 +2,12 @@
 import * as secrets from "../../../token.mjs";
 
 export const instagramApiClient = {
-    baseUrl: "https://graph.instagram.com/v23.0",
+    // "Unified login" issues a Facebook system user token (EAA...), which graph.instagram.com rejects
+    baseUrl: "https://graph.facebook.com/v23.0",
 
     // Replies are allowed only within 24 hours after the user's last message
     async sendMessage(recipientId, text) {
-        const response = await fetch(`${this.baseUrl}/me/messages`, {
+        const response = await fetch(`${this.baseUrl}/${secrets.INSTAGRAM_ACCOUNT_ID}/messages`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",

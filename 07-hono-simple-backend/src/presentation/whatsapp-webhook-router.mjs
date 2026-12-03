@@ -1,6 +1,7 @@
 import {Hono} from "hono";
 import * as secrets from "../../../token.mjs";
 import {whatsappApiClient} from "../adapters/whatsapp-api-client.mjs";
+import {echoMessageUseCase} from "../application/echo-message-use-case.mjs";
 import {handleSubscriptionCheck, isValidSignature} from "./meta-webhook.mjs";
 
 // Mounted under /whatsapp in httpApp, so these routes are GET/POST /whatsapp/webhook
@@ -26,8 +27,11 @@ whatsappWebhookRouter.post("/webhook", async (c) => {
             for (const message of change.value?.messages ?? []) {
                 if (message.type !== "text") continue;
 
-                // TODO: route through the application layer once the use case is messenger-agnostic
-                await whatsappApiClient.sendMessage(message.from, `🐒 I repeat after you: ${message.text.body}`);
+                await echoMessageUseCase.execute({
+                    messenger: whatsappApiClient,
+                    chatId: message.from,
+                    text: message.text.body,
+                });
             }
         }
     }

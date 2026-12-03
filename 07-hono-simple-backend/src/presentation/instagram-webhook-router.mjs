@@ -1,6 +1,7 @@
 import {Hono} from "hono";
 import * as secrets from "../../../token.mjs";
 import {instagramApiClient} from "../adapters/instagram-api-client.mjs";
+import {echoMessageUseCase} from "../application/echo-message-use-case.mjs";
 import {handleSubscriptionCheck, isValidSignature} from "./meta-webhook.mjs";
 
 // Mounted under /instagram in httpApp, so these routes are GET/POST /instagram/webhook
@@ -22,9 +23,13 @@ instagramWebhookRouter.post("/webhook", async (c) => {
         for (const event of entry.messaging ?? []) {
             // Instagram also delivers our own outgoing messages; replying to them would loop forever
             if (event.message?.is_echo || !event.message?.text) continue;
+            console.log("eventInsta:", event);
 
-            // TODO: route through the application layer once the use case is messenger-agnostic
-            await instagramApiClient.sendMessage(event.sender.id, `🐒 I repeat after you: ${event.message.text}`);
+            await echoMessageUseCase.execute({
+                messenger: instagramApiClient,
+                chatId: event.sender.id,
+                text: event.message.text,
+            });
         }
     }
 
