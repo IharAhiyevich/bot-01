@@ -1,7 +1,7 @@
 export const echoMessageUseCase = {
     replyDelayMs: 5000,
 
-    // messenger: any adapter with sendMessage(chatId, text) — Telegram, Instagram, WhatsApp
+    // messenger: any adapter with sendMessage(chatId, text) — Telegram, Instagram
     async execute({messenger, chatId, text}) {
         await new Promise((resolve) => setTimeout(resolve, this.replyDelayMs));
 
