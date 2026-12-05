@@ -1,0 +1,25 @@
+@startuml C4_Context
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Context.puml
+
+title Диаграмма контекста — Эхо-бот (Telegram + Instagram)
+
+Person(telegram_user, "Пользователь Telegram", "Пишет боту в личные сообщения Telegram")
+Person(instagram_user, "Пользователь Instagram", "Пишет бизнес-аккаунту бота в Instagram Direct")
+
+System(echo_bot, "Эхо-бот", "Принимает сообщения из мессенджеров и через 5 секунд отвечает: «🐒 I repeat after you: <текст>»")
+
+System_Ext(telegram, "Telegram", "Мессенджер и Telegram Bot API: доставляет сообщения боту и отправляет его ответы")
+System_Ext(meta, "Meta (Instagram Platform)", "Instagram Messaging через Graph API: доставляет сообщения из Direct и отправляет ответы")
+
+Rel(telegram_user, telegram, "Отправляет сообщение / читает ответ")
+Rel(instagram_user, meta, "Отправляет сообщение в Direct / читает ответ")
+
+Rel(telegram, echo_bot, "Пересылает входящее сообщение", "Webhook")
+Rel(echo_bot, telegram, "Регистрирует webhook, отправляет ответ", "HTTPS")
+
+Rel(meta, echo_bot, "Пересылает входящее сообщение", "Webhook")
+Rel(echo_bot, meta, "Отправляет ответ", "HTTPS")
+
+SHOW_LEGEND()
+
+@enduml

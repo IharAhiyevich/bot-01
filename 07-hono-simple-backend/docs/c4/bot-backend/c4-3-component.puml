@@ -1,0 +1,55 @@
+@startuml C4_Component_BotBackend
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Component.puml
+
+title Диаграмма компонентов — Bot Backend
+
+System_Ext(telegram, "Telegram Bot API", "api.telegram.org")
+System_Ext(meta, "Meta Graph API", "graph.facebook.com")
+
+Container_Boundary(bot_backend, "Bot Backend — Node.js 22, Hono") {
+    Component(entry_point, "Entry Point", "JavaScript Module (src/index.mjs)", "Запускает serve() из @hono/node-server на порту 3111 и регистрирует webhook Telegram с публичным адресом туннеля")
+
+    Boundary(presentation, "presentation", "Layer") {
+        Component(http_app, "HTTP App", "Hono App (http-app.mjs)", "Монтирует роутеры на /telegram и /instagram, отвечает 404 на остальные адреса")
+        Component(telegram_router, "Telegram Webhook Router", "Hono Router (telegram-webhook-router.mjs)", "POST /telegram/webhook: проверяет секретный заголовок, маппит update → {chatId, text}")
+        Component(instagram_router, "Instagram Webhook Router", "Hono Router (instagram-webhook-router.mjs)", "GET — проверка hub.verify_token; POST — проверка HMAC-SHA256 подписи, пропуск is_echo, маппит messaging[] → {chatId, text}")
+    }
+
+    Boundary(application, "application", "Layer") {
+        Component(echo_use_case, "Echo Message Use Case", "JavaScript Object (echo-message-use-case.mjs)", "Ждёт 5 с и отвечает «🐒 I repeat after you: <текст>» через переданный messenger.sendMessage; не знает, какой это мессенджер")
+    }
+
+    Boundary(adapters, "adapters", "Layer") {
+        Component(telegram_client, "Telegram API Client", "JavaScript Object, fetch (telegram-api-client.mjs)", "sendMessage, setWebhook, getUpdates")
+        Component(instagram_client, "Instagram API Client", "JavaScript Object, fetch (instagram-api-client.mjs)", "sendMessage через Graph API от имени Instagram-аккаунта")
+    }
+
+    Component(secrets, "Secrets", "JavaScript Module (../token.mjs, вне git)", "TELEGRAM_TOKEN, WEBHOOK_SECRET, INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_ACCOUNT_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_VERIFY_TOKEN")
+}
+
+Rel(telegram, http_app, "POST /telegram/webhook", "HTTPS, JSON")
+Rel(meta, http_app, "GET/POST /instagram/webhook", "HTTPS, JSON")
+
+Rel(entry_point, http_app, "Передаёт httpApp.fetch в serve()")
+Rel(entry_point, telegram_client, "setWebhook(<туннель>/telegram/webhook)")
+
+Rel(http_app, telegram_router, "route('/telegram')")
+Rel(http_app, instagram_router, "route('/instagram')")
+
+Rel(telegram_router, echo_use_case, "execute({messenger: telegramApiClient, chatId, text})")
+Rel(instagram_router, echo_use_case, "execute({messenger: instagramApiClient, chatId, text})")
+
+Rel(echo_use_case, telegram_client, "messenger.sendMessage(chatId, text)")
+Rel(echo_use_case, instagram_client, "messenger.sendMessage(chatId, text)")
+
+Rel(telegram_client, telegram, "sendMessage, setWebhook", "HTTPS, JSON")
+Rel(instagram_client, meta, "POST /v23.0/<IG_ID>/messages", "HTTPS, JSON, Bearer")
+
+Rel(telegram_router, secrets, "WEBHOOK_SECRET")
+Rel(instagram_router, secrets, "INSTAGRAM_APP_SECRET, INSTAGRAM_VERIFY_TOKEN")
+Rel(telegram_client, secrets, "TELEGRAM_TOKEN, WEBHOOK_SECRET")
+Rel(instagram_client, secrets, "INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_ACCOUNT_ID")
+
+SHOW_LEGEND()
+
+@enduml

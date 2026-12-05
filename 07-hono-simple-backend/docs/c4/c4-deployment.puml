@@ -1,0 +1,39 @@
+@startuml C4_Deployment
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Deployment.puml
+
+title Диаграмма развёртывания (дополнительное представление) — Эхо-бот (локальная разработка)
+
+Person(telegram_user, "Пользователь Telegram", "Пишет боту в Telegram")
+Person(instagram_user, "Пользователь Instagram", "Пишет бизнес-аккаунту бота в Instagram Direct")
+
+' Third-party systems: not our containers, they live outside our infrastructure nodes
+System_Ext(telegram, "Telegram Bot API", "api.telegram.org")
+System_Ext(meta, "Meta Graph API", "graph.facebook.com, Instagram Messaging")
+
+Deployment_Node(cloudflare_edge, "Cloudflare Edge", "Cloudflare Quick Tunnel, *.trycloudflare.com") {
+    Deployment_Node(public_hostname, "Публичный адрес туннеля", "HTTPS, случайный поддомен; меняется при каждом npm run tunnel")
+}
+
+Deployment_Node(dev_mac, "Ноутбук разработчика", "macOS") {
+    Deployment_Node(cloudflared, "cloudflared", "npm run tunnel → cloudflared tunnel --url http://localhost:3111")
+    Deployment_Node(node_runtime, "Node.js", "Node.js 22 (.nvmrc), npm start") {
+        Container(bot_backend, "Bot Backend", "Node.js 22, Hono", "HTTP-сервер на localhost:3111: webhook'и Telegram и Instagram, эхо-ответ")
+    }
+    Deployment_Node(token_file, "token.mjs", "Файл в корне репозитория курса, в .gitignore", "Секреты Telegram и Instagram")
+}
+
+Rel(telegram_user, telegram, "Сообщение / ответ")
+Rel(instagram_user, meta, "Сообщение в Direct / ответ")
+
+Rel(telegram, public_hostname, "POST /telegram/webhook", "HTTPS")
+Rel(meta, public_hostname, "GET/POST /instagram/webhook", "HTTPS")
+Rel_Back(public_hostname, cloudflared, "Исходящее соединение туннеля, держит cloudflared", "QUIC / HTTP2")
+Rel(cloudflared, bot_backend, "Проксирует запросы", "HTTP, localhost:3111")
+Rel(bot_backend, token_file, "import при старте", "ES module")
+
+Rel(bot_backend, telegram, "setWebhook при старте, sendMessage", "HTTPS, JSON")
+Rel(bot_backend, meta, "POST /v23.0/<IG_ID>/messages", "HTTPS, JSON")
+
+SHOW_LEGEND()
+
+@enduml
