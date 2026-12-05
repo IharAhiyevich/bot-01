@@ -10,11 +10,12 @@ export const telegramApiClient = {
     },
 
     async sendMessage(chatId, text) {
-        await fetch(`${this.baseUrl}/sendMessage`, {
+        const response = await fetch(`${this.baseUrl}/sendMessage`, {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({chat_id: chatId, text}),
         });
+        if (!response.ok) console.error("Telegram sendMessage failed:", response.status, await response.text());
     },
 
     async setWebhook(webhookUrl) {

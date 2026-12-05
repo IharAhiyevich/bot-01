@@ -2,7 +2,7 @@ import {createHmac, timingSafeEqual} from "node:crypto";
 import {Hono} from "hono";
 import * as secrets from "../../../token.mjs";
 import {instagramApiClient} from "../adapters/instagram-api-client.mjs";
-import {echoMessageUseCase} from "../application/echo-message-use-case.mjs";
+import {chatCommandController} from "./chat-command-controller.mjs";
 
 // Mounted under /instagram in httpApp, so these routes are GET/POST /instagram/webhook
 export const instagramWebhookRouter = new Hono();
@@ -31,15 +31,22 @@ instagramWebhookRouter.post("/webhook", async (c) => {
 
     for (const entry of payload.entry ?? []) {
         for (const event of entry.messaging ?? []) {
-            // Instagram also delivers our own outgoing messages; replying to them would loop forever
-            if (event.message?.is_echo || !event.message?.text) continue;
+            // Reactions and read receipts carry no "message".
+            // Instagram also delivers our own outgoing messages; replying to them would loop forever.
+            if (!event.message || event.message.is_echo) continue;
             console.log("eventInsta:", event);
 
-            await echoMessageUseCase.execute({
-                messenger: instagramApiClient,
-                chatId: event.sender.id,
-                text: event.message.text,
-            });
+            try {
+                // Photos and stickers have no text and get the default reply.
+                // Instagram does not send the user's name, so /start greets without it.
+                await chatCommandController.handle({
+                    messenger: instagramApiClient,
+                    chatId: event.sender.id,
+                    text: event.message.text,
+                });
+            } catch (error) {
+                console.error("Instagram event handling failed:", error);
+            }
         }
     }
 

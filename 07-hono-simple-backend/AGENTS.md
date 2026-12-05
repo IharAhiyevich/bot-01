@@ -1,46 +1,115 @@
-# Архитектура ping-pong-бота (Hono + webhook)
+# Архитектура бота «валюты и погода» (Hono + webhook)
 
 Бот разделён на три слоя: `presentation`, `application`, `adapters`.
 Фреймворк (Hono) подключается только в `presentation`; `application` и `adapters` от него не зависят.
-`application` не импортирует адаптеры: нужный адаптер передаёт ему `presentation` параметром.
+`application` не импортирует адаптеры: нужные адаптеры передаёт ему `presentation` параметрами.
 
 Бот работает в двух мессенджерах: Telegram и Instagram. Логика ответа одна на оба.
+Требования: `docs/specs/01-currency-exchange.md`, `docs/specs/02-weather.md`; сценарии: `docs/use-cases/user/`;
+архитектура: `docs/c4/`.
+
+## Границы слоёв — обязательные правила
+Нарушение любого пункта — ошибка, даже если код работает и тесты проходят.
+
+1. **Use case не знает, как пользователь ввёл данные.** Синтаксис ввода — это текстовые команды
+   (`/convert 12,5 eur rub`), слова через пробел, `@имя_бота`, запятая в числе, `callback_data` кнопок,
+   payload'ы quick reply, query-параметры. Всё это разбирает только `presentation`.
+   В use case приходит типизированный вход: числа — числами, поля — по именам.
+   - Плохо: `convertCurrencyUseCase.execute({args: ["12,5", "eur", "rub"]})`, `execute({text})`.
+   - Хорошо: `convertCurrencyUseCase.execute({amount: 12.5, from: "eur", to: "rub"}, deps)`.
+   - Проверка: можно ли вызвать use case из кнопки, HTTP API или теста без строки команды
+     и без сборки фальшивого массива слов? Если нет — граница проведена неверно.
+2. **Use case не знает транспорт и мессенджер.** Никаких HTTP, URL, заголовков, `update`/`entry[]`,
+   `chat.id`, JSON внешних API. Мессенджер приходит как абстракция `messenger.sendMessage(chatId, text)`.
+3. **Use case валидирует смысл, presentation — форму.** Presentation превращает строку в число и
+   раскладывает слова по полям. Use case проверяет бизнес-правила: сумма > 0, код валюты — три буквы,
+   город не пустой. Кривой ввод presentation передаёт как пустые/`NaN` поля, а не отвечает сам.
+4. **Зависимости — параметром.** `application` не импортирует `adapters` и `presentation`:
+   адаптеры данных приходят вторым аргументом `execute(input, {currencyRates, weatherReports})`.
+5. **Направление импортов:** `presentation → application`, `presentation → adapters`. Обратных нет.
+   Перед коммитом проверить: `grep -rn "from \"\.\./\(presentation\|adapters\)" src/application` должен быть пуст.
+
+Известное исключение (техдолг): use case возвращают готовый русский текст, в нём есть подсказки
+синтаксиса (`Формат: /convert <сумма> …`). Новых знаний о синтаксисе сверх таких подсказок в use case
+не добавлять; при переходе на результат-объекты тексты переедут в `presentation`.
+
+### Как работать с этими правилами
+- **Перед изменением кода:** определить, в каком слое находится каждая новая обязанность. Если
+  обязанность про «как пришли данные», она в `presentation`; если про «что делаем с данными»,
+  она в `application`.
+- **Существующий код — не образец, если он нарушает правило.** Не расширять неправильную схему
+  «по аналогии». Сначала сказать пользователю о нарушении и предложить исправление.
+- **Документация описывает правила, а не подстраивается под код.** Нельзя переписывать этот файл так,
+  чтобы он описывал нарушение как норму. Если код и правила расходятся, исправляется код
+  (или правило меняется явно, с согласия пользователя).
+- **Правила читать по смыслу, а не буквально.** Если случай не назван здесь явно, но противоречит
+  цели правила (use case переиспользуется из любого канала ввода), это всё равно нарушение.
+- **Перед завершением задачи** пройти пункты 1–5 по каждому изменённому файлу в `src/application/`
+  и в ответе пользователю явно написать, что проверка пройдена или что нарушено.
 
 ## src/presentation/
 Primary (driving) адаптеры: то, что «пинает» приложение (сейчас — Hono через HTTP).
 - `src/presentation/http-app.mjs` — `httpApp` (Hono): подключает роутеры через `route` и отвечает 404 в `notFound`.
 - `src/presentation/telegram-webhook-router.mjs` — `telegramWebhookRouter`, смонтирован на `/telegram`,
   итоговый адрес `POST /telegram/webhook`: проверяет заголовок `X-Telegram-Bot-Api-Secret-Token`
-  (иначе 401), маппит `update` → `{chatId, text}` и вызывает use case с `telegramApiClient`.
+  (иначе 401), игнорирует update без `message` (например, `edited_message`), маппит
+  `message` → `{chatId, text, firstName}` и вызывает `chatCommandController.handle` с `telegramApiClient`.
+  Всегда отвечает 200.
 - `src/presentation/instagram-webhook-router.mjs` — `instagramWebhookRouter`, смонтирован на `/instagram`:
   `GET /instagram/webhook` — проверка адреса от Meta (`hub.verify_token` / `hub.challenge`),
   `POST /instagram/webhook` — проверяет подпись `X-Hub-Signature-256` (HMAC-SHA256 «сырого» тела запроса
-  с секретом приложения, функция `isValidSignature` в этом же файле), пропускает собственные исходящие
-  сообщения (`is_echo`), маппит `entry[].messaging[]` → `{chatId, text}` и вызывает use case с `instagramApiClient`.
+  с секретом приложения, функция `isValidSignature` в этом же файле), пропускает события без `message`
+  и собственные исходящие сообщения (`is_echo`), маппит `entry[].messaging[]` → `{chatId, text}`
+  и вызывает `chatCommandController.handle` с `instagramApiClient`. Имени пользователя Instagram не присылает.
+- `src/presentation/chat-command-controller.mjs` — `chatCommandController.handle({messenger, chatId, text, firstName})`:
+  единственное место, которое знает синтаксис текстовых команд. Берёт первое слово (регистр не важен,
+  `@имя_бота` отрезается, лишние пробелы игнорируются), по таблице `commandRoutes` выбирает use case и функцию
+  `toInput`, которая превращает слова в типизированный вход (`/convert 12,5 eur rub` → `{amount: 12.5, from, to}`,
+  `/weather Нижний Новгород` → `{city}`), вызывает `useCase.execute(input, dataProviders)` и отправляет ответ
+  через `messenger.sendMessage(chatId, reply)`. Кривой ввод передаётся как пустые/`NaN` поля — решает use case.
+  Новая команда = новый файл сценария + одна строка в `commandRoutes`.
+- `src/presentation/data-providers.mjs` — `dataProviders = {currencyRates, weatherReports}`: адаптеры данных,
+  которые контроллер передаёт в каждый use case вторым аргументом.
 - Здесь живут транспортные детали входа: HTTP, роутинг, адреса, порты, публичный URL webhook'а.
 - Бизнес-логику сюда не кладём.
 
 ## src/application/
-Use case'ы — бизнес-логика бота.
-- `src/application/echo-message-use-case.mjs` — `echoMessageUseCase.execute({messenger, chatId, text})`:
-  ждёт `replyDelayMs` (5 с) и отвечает `🐒 I repeat after you: <text>` через `messenger.sendMessage(chatId, text)`.
-- `messenger` — любой адаптер с методом `sendMessage(chatId, text)`; use case не знает, какой это мессенджер.
-- Use case получает простые данные (`chatId`, `text`), а не «сырой» объект мессенджера.
-- Не знает про HTTP, URL и форматы API мессенджеров.
+Use case'ы — бизнес-логика бота. Не знают про HTTP, URL, форматы API и синтаксис текстовых команд:
+получают типизированный вход `execute(input, {currencyRates, weatherReports})`, а не слова сообщения.
+Возвращают текст ответа и сами ничего не отправляют:
+- `start-greeting-use-case.mjs` — `execute({firstName?})`: приветствие с именем (или без) и примеры `/convert`, `/weather`;
+- `convert-currency-use-case.mjs` — `execute({amount, from, to}, {currencyRates})`: валидация (сумма — конечное
+  число > 0, коды — три буквы в любом регистре), пересчёт через `currencyRates.getRate`,
+  результат до 4 знаков с разделителем тысяч;
+- `get-weather-use-case.mjs` — `execute({city}, {weatherReports})`: данные через `weatherReports.getCurrentWeather`;
+- `unrecognized-message-use-case.mjs` — `execute()`: всё остальное (текст, неизвестная команда, стикер, фото):
+  «Рад буду помочь, выбери команду» и список `/convert`, `/weather` (без `/start`).
+- Все тексты ответов — на русском, только здесь.
 
 ## src/adapters/
-Secondary (driven) адаптеры: низкоуровневая работа с внешними системами. У каждого есть `sendMessage(chatId, text)`.
-- `src/adapters/telegram-api-client.mjs` — `telegramApiClient`: `getUpdates(offset)`, `sendMessage(chatId, text)`,
+Secondary (driven) адаптеры: низкоуровневая работа с внешними системами.
+- `telegram-api-client.mjs` — `telegramApiClient`: `getUpdates(offset)`, `sendMessage(chatId, text)`,
   `setWebhook(webhookUrl)` (URL передаёт presentation параметром, секрет берётся из `token.mjs`).
-- `src/adapters/instagram-api-client.mjs` — `instagramApiClient.sendMessage(recipientId, text)`:
+- `instagram-api-client.mjs` — `instagramApiClient.sendMessage(recipientId, text)`:
   `POST graph.facebook.com/v23.0/<INSTAGRAM_ACCOUNT_ID>/messages` (токен системного пользователя, «Unified login»).
-- Все детали API мессенджеров (endpoint'ы, Content-Type, JSON) — только здесь.
+- `frankfurter-api-client.mjs` — `frankfurterApiClient.getRate(from, to)`: `GET api.frankfurter.dev/v2/rate/{from}/{to}`
+  → `{status: "ok", date, rate}` | `{status: "unknown-currency", currency}` (HTTP 422) | `{status: "unavailable"}`.
+- `weather-api-client.mjs` — `weatherApiClient.getCurrentWeather(city)`:
+  `GET api.weatherapi.com/v1/current.json?key=…&q=<город>&lang=ru`
+  → `{status: "ok", weather: {city, country, localTime, description, tempC, feelsLikeC, windKph, humidity}}`
+  | `{status: "city-not-found"}` (HTTP 400, код 1006) | `{status: "unavailable"}` (ключ, сеть, любая другая ошибка).
+  URL с ключом в логи не пишется.
+- Адаптеры не бросают исключений наружу при сбое сервиса: возвращают `status`, таймаут запроса 5 с.
+- Все детали внешних API (endpoint'ы, Content-Type, JSON, коды ошибок) — только здесь.
 
 ## Секреты
 Импортируются из `../token.mjs` (корень репозитория курса, на уровень выше этой папки). Не коммитить `token.mjs`.
+Шаблон с заглушками — `../token.example.mjs` (в git).
 - Telegram: `TELEGRAM_TOKEN`, `WEBHOOK_SECRET`.
 - Instagram: `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_ACCOUNT_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_VERIFY_TOKEN`.
-Ключи Instagram необязательны: их импортируют через `import * as secrets`, без них Telegram-бот всё равно запускается.
+- Погода: `WEATHER_API_KEY` (бесплатный ключ на https://www.weatherapi.com/my/).
+Ключи Instagram и погоды необязательны: их импортируют через `import * as secrets`; без них Telegram-бот
+запускается, а `/weather` отвечает «Сервис погоды сейчас недоступен».
 
 ## Точка входа и запуск
 - `src/index.mjs` запускает `serve` с `httpApp.fetch` и в колбэке регистрирует webhook Telegram через `telegramApiClient.setWebhook`.

@@ -5,26 +5,35 @@ title Диаграмма компонентов — Bot Backend
 
 System_Ext(telegram, "Telegram Bot API", "api.telegram.org")
 System_Ext(meta, "Meta Graph API", "graph.facebook.com")
+System_Ext(frankfurter, "Frankfurter API", "api.frankfurter.dev")
+System_Ext(weatherapi, "WeatherAPI.com", "api.weatherapi.com")
 
 Container_Boundary(bot_backend, "Bot Backend — Node.js 22, Hono") {
     Component(entry_point, "Entry Point", "JavaScript Module (src/index.mjs)", "Запускает serve() из @hono/node-server на порту 3111 и регистрирует webhook Telegram с публичным адресом туннеля")
 
     Boundary(presentation, "presentation", "Layer") {
         Component(http_app, "HTTP App", "Hono App (http-app.mjs)", "Монтирует роутеры на /telegram и /instagram, отвечает 404 на остальные адреса")
-        Component(telegram_router, "Telegram Webhook Router", "Hono Router (telegram-webhook-router.mjs)", "POST /telegram/webhook: проверяет секретный заголовок, маппит update → {chatId, text}")
+        Component(telegram_router, "Telegram Webhook Router", "Hono Router (telegram-webhook-router.mjs)", "Проверяет секретный заголовок, игнорирует update без message, маппит message → {chatId, text, firstName}, всегда отвечает 200")
         Component(instagram_router, "Instagram Webhook Router", "Hono Router (instagram-webhook-router.mjs)", "GET — проверка hub.verify_token; POST — проверка HMAC-SHA256 подписи, пропуск is_echo, маппит messaging[] → {chatId, text}")
+        Component(handle_message, "Chat Command Controller", "JavaScript Object (chat-command-controller.mjs)", "Единственное место с синтаксисом текстовых команд: разбирает первое слово (регистр, @имя_бота, пробелы), превращает аргументы в типизированный вход, вызывает use case и отправляет ответ через messenger.sendMessage")
+        Component(data_providers, "Data Providers", "JavaScript Object (data-providers.mjs)", "Набор адаптеров данных {currencyRates, weatherReports}, который контроллер передаёт в каждый use case")
     }
 
     Boundary(application, "application", "Layer") {
-        Component(echo_use_case, "Echo Message Use Case", "JavaScript Object (echo-message-use-case.mjs)", "Ждёт 5 с и отвечает «🐒 I repeat after you: <текст>» через переданный messenger.sendMessage; не знает, какой это мессенджер")
+        Component(start_greeting, "Start Greeting Use Case", "JavaScript Object (start-greeting-use-case.mjs)", "execute({firstName?}): приветствие с именем или без и примеры команд")
+        Component(convert_currency, "Convert Currency Use Case", "JavaScript Object (convert-currency-use-case.mjs)", "execute({amount, from, to}): проверяет сумму и коды валют, пересчитывает, форматирует до 4 знаков")
+        Component(get_weather, "Get Weather Use Case", "JavaScript Object (get-weather-use-case.mjs)", "execute({city}): формирует ответ о погоде")
+        Component(unrecognized, "Unrecognized Message Use Case", "JavaScript Object (unrecognized-message-use-case.mjs)", "Ответ по умолчанию: «Рад буду помочь, выбери команду» и список /convert, /weather")
     }
 
     Boundary(adapters, "adapters", "Layer") {
         Component(telegram_client, "Telegram API Client", "JavaScript Object, fetch (telegram-api-client.mjs)", "sendMessage, setWebhook, getUpdates")
         Component(instagram_client, "Instagram API Client", "JavaScript Object, fetch (instagram-api-client.mjs)", "sendMessage через Graph API от имени Instagram-аккаунта")
+        Component(frankfurter_client, "Frankfurter API Client", "JavaScript Object, fetch (frankfurter-api-client.mjs)", "getRate(from, to) → ok / unknown-currency / unavailable")
+        Component(weather_client, "Weather API Client", "JavaScript Object, fetch (weather-api-client.mjs)", "getCurrentWeather(city) → ok / city-not-found / unavailable; ключ не пишет в логи")
     }
 
-    Component(secrets, "Secrets", "JavaScript Module (../token.mjs, вне git)", "TELEGRAM_TOKEN, WEBHOOK_SECRET, INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_ACCOUNT_ID, INSTAGRAM_APP_SECRET, INSTAGRAM_VERIFY_TOKEN")
+    Component(secrets, "Secrets", "JavaScript Module (../token.mjs, вне git)", "Токены Telegram и Instagram, WEATHER_API_KEY; шаблон — token.example.mjs")
 }
 
 Rel(telegram, http_app, "POST /telegram/webhook", "HTTPS, JSON")
@@ -36,19 +45,32 @@ Rel(entry_point, telegram_client, "setWebhook(<туннель>/telegram/webhook)
 Rel(http_app, telegram_router, "route('/telegram')")
 Rel(http_app, instagram_router, "route('/instagram')")
 
-Rel(telegram_router, echo_use_case, "execute({messenger: telegramApiClient, chatId, text})")
-Rel(instagram_router, echo_use_case, "execute({messenger: instagramApiClient, chatId, text})")
+Rel(telegram_router, handle_message, "handle({messenger: telegramApiClient, chatId, text, firstName})")
+Rel(instagram_router, handle_message, "handle({messenger: instagramApiClient, chatId, text})")
+Rel(handle_message, data_providers, "Берёт адаптеры данных")
+Rel(data_providers, frankfurter_client, "currencyRates")
+Rel(data_providers, weather_client, "weatherReports")
 
-Rel(echo_use_case, telegram_client, "messenger.sendMessage(chatId, text)")
-Rel(echo_use_case, instagram_client, "messenger.sendMessage(chatId, text)")
+Rel(handle_message, start_greeting, "/start → execute({firstName}, dataProviders)")
+Rel(handle_message, convert_currency, "/convert 12,5 eur rub → execute({amount: 12.5, from, to}, dataProviders)")
+Rel(handle_message, get_weather, "/weather <город> → execute({city}, dataProviders)")
+Rel(handle_message, unrecognized, "всё остальное")
+
+Rel(convert_currency, frankfurter_client, "currencyRates.getRate(from, to)")
+Rel(get_weather, weather_client, "weatherReports.getCurrentWeather(city)")
+Rel(handle_message, telegram_client, "messenger.sendMessage(chatId, reply)")
+Rel(handle_message, instagram_client, "messenger.sendMessage(chatId, reply)")
 
 Rel(telegram_client, telegram, "sendMessage, setWebhook", "HTTPS, JSON")
 Rel(instagram_client, meta, "POST /v23.0/<IG_ID>/messages", "HTTPS, JSON, Bearer")
+Rel(frankfurter_client, frankfurter, "GET /v2/rate/{из}/{в}", "HTTPS, JSON")
+Rel(weather_client, weatherapi, "GET /v1/current.json", "HTTPS, JSON")
 
 Rel(telegram_router, secrets, "WEBHOOK_SECRET")
 Rel(instagram_router, secrets, "INSTAGRAM_APP_SECRET, INSTAGRAM_VERIFY_TOKEN")
 Rel(telegram_client, secrets, "TELEGRAM_TOKEN, WEBHOOK_SECRET")
 Rel(instagram_client, secrets, "INSTAGRAM_ACCESS_TOKEN, INSTAGRAM_ACCOUNT_ID")
+Rel(weather_client, secrets, "WEATHER_API_KEY")
 
 SHOW_LEGEND()
 

@@ -1,26 +1,31 @@
 @startuml C4_Container
 !include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Container.puml
 
-title Диаграмма контейнеров — Эхо-бот (Telegram + Instagram)
+title Диаграмма контейнеров — Бот: валюты и погода (Telegram + Instagram)
 
 Person(telegram_user, "Пользователь Telegram", "Пишет боту в Telegram")
 Person(instagram_user, "Пользователь Instagram", "Пишет бизнес-аккаунту бота в Instagram Direct")
 
 System_Ext(telegram, "Telegram Bot API", "api.telegram.org: setWebhook, sendMessage; присылает update на webhook")
 System_Ext(meta, "Meta Graph API", "graph.facebook.com: отправка сообщений Instagram; присылает события Instagram на webhook")
+System_Ext(frankfurter, "Frankfurter API", "api.frankfurter.dev: курсы валют, без авторизации")
+System_Ext(weatherapi, "WeatherAPI.com", "api.weatherapi.com: текущая погода, ключ в параметре key")
 
-System_Boundary(echo_bot, "Эхо-бот") {
-    Container(bot_backend, "Bot Backend", "Node.js 22, Hono", "HTTP-сервер на порту 3111: принимает webhook'и Telegram и Instagram, проверяет их подлинность и отвечает эхом через API мессенджера")
+System_Boundary(bot, "Бот") {
+    Container(bot_backend, "Bot Backend", "Node.js 22, Hono", "HTTP-сервер на порту 3111: принимает webhook'и Telegram и Instagram, проверяет их подлинность, разбирает команду и отвечает через API мессенджера")
 }
 
-Rel(telegram_user, telegram, "Отправляет сообщение / читает ответ")
-Rel(instagram_user, meta, "Отправляет сообщение в Direct / читает ответ")
+Rel(telegram_user, telegram, "Отправляет команду / читает ответ")
+Rel(instagram_user, meta, "Отправляет команду в Direct / читает ответ")
 
 Rel(telegram, bot_backend, "POST /telegram/webhook, заголовок X-Telegram-Bot-Api-Secret-Token", "HTTPS, JSON")
 Rel(bot_backend, telegram, "setWebhook при старте, sendMessage", "HTTPS, JSON")
 
 Rel(meta, bot_backend, "GET /instagram/webhook (проверка), POST /instagram/webhook с X-Hub-Signature-256", "HTTPS, JSON")
 Rel(bot_backend, meta, "POST /v23.0/<IG_ID>/messages, Bearer-токен", "HTTPS, JSON")
+
+Rel(bot_backend, frankfurter, "GET /v2/rate/{из}/{в}", "HTTPS, JSON")
+Rel(bot_backend, weatherapi, "GET /v1/current.json?q=<город>&lang=ru", "HTTPS, JSON")
 
 SHOW_LEGEND()
 
