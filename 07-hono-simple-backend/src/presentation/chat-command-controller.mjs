@@ -1,20 +1,24 @@
-import {startGreetingUseCase} from "../application/start-greeting-use-case.mjs";
 import {convertCurrencyUseCase} from "../application/convert-currency-use-case.mjs";
 import {getWeatherUseCase} from "../application/get-weather-use-case.mjs";
-import {unrecognizedMessageUseCase} from "../application/unrecognized-message-use-case.mjs";
+import {chatReplyPresenter} from "./chat-reply-presenter.mjs";
 import {dataProviders} from "./data-providers.mjs";
 
-// The text command syntax lives only here: use cases get typed input and never see raw words.
-// A button, a quick reply or an HTTP API would build the same input with its own small parser.
+// Chat flow: parse the text command → call a use case with typed input → turn its result into a reply → send it.
+// The text command syntax lives only here; reply texts live only in chatReplyPresenter.
 // The first word of a message picks the route; a new command is one more line here.
+// /start and the fallback have no business logic, so they go straight to the presenter without a use case.
 const commandRoutes = new Map([
-    ["/start", {useCase: startGreetingUseCase, toInput: (args, {firstName}) => ({firstName})}],
-    ["/convert", {useCase: convertCurrencyUseCase, toInput: parseConvertArgs}],
+    ["/start", async (args, {firstName}) => chatReplyPresenter.greeting(firstName)],
+    ["/convert", async (args) => chatReplyPresenter.currencyConversion(
+        await convertCurrencyUseCase.execute(parseConvertArgs(args), dataProviders),
+    )],
     // The whole text after the command is the city: "New York", "Нижний Новгород"
-    ["/weather", {useCase: getWeatherUseCase, toInput: (args) => ({city: args.join(" ")})}],
+    ["/weather", async (args) => chatReplyPresenter.weather(
+        await getWeatherUseCase.execute({city: args.join(" ")}, dataProviders),
+    )],
 ]);
 
-const fallbackRoute = {useCase: unrecognizedMessageUseCase, toInput: () => ({})};
+const fallbackRoute = async () => chatReplyPresenter.commandList();
 
 const AMOUNT_PATTERN = /^\d+(?:[.,]\d+)?$/;
 
@@ -26,7 +30,7 @@ export const chatCommandController = {
         const {command, args} = parseCommand(text);
         const route = commandRoutes.get(command) ?? fallbackRoute;
 
-        const reply = await route.useCase.execute(route.toInput(args, {firstName}), dataProviders);
+        const reply = await route(args, {firstName});
 
         await messenger.sendMessage(chatId, reply);
     },
@@ -44,7 +48,7 @@ function parseCommand(text) {
 }
 
 // "/convert 12,5 eur rub" → {amount: 12.5, from: "eur", to: "rub"}.
-// Malformed input is passed on as missing or NaN fields: the use case decides what is valid and how to answer.
+// Malformed input is passed on as missing or NaN fields: the use case decides what is valid.
 function parseConvertArgs(args) {
     if (args.length !== 3) return {};
 

@@ -28,10 +28,20 @@
    адаптеры данных приходят вторым аргументом `execute(input, {currencyRates, weatherReports})`.
 5. **Направление импортов:** `presentation → application`, `presentation → adapters`. Обратных нет.
    Перед коммитом проверить: `grep -rn "from \"\.\./\(presentation\|adapters\)" src/application` должен быть пуст.
-
-Известное исключение (техдолг): use case возвращают готовый русский текст, в нём есть подсказки
-синтаксиса (`Формат: /convert <сумма> …`). Новых знаний о синтаксисе сверх таких подсказок в use case
-не добавлять; при переходе на результат-объекты тексты переедут в `presentation`.
+6. **Use case возвращает результат, а не текст.** Результат — объект «что произошло» со `status`
+   и данными: `{status: "ok", amount, from, to, converted, rate, date}`, `{status: "city-not-found", city}`.
+   Тексты ответов, язык, эмодзи, форматирование чисел (`Intl.NumberFormat`, число знаков), подсказки
+   синтаксиса команд (`Формат: /convert …`), список команд — только в `presentation` (presenter).
+   - Плохо: `return "❌ Не нашёл город «…»"` в use case; `toFixed`/`Intl.NumberFormat` в use case.
+   - Хорошо: use case `return {status: "city-not-found", city}`, presenter превращает это в строку.
+   - Расчёт — логика (`converted = amount * rate` в use case), округление для показа — отображение (в presenter).
+   - Проверка: можно ли поменять формулировку, язык или канал (Telegram → Instagram → HTTP API),
+     не трогая `src/application/`? Если нет — граница проведена неверно.
+   - Перед коммитом проверить: `grep -rn -E "[А-Яа-яЁё]|💱|🌤|⚠️|❌|🤔|👋" src/application` должен быть пуст
+     (русский допустим только в тексте ответов, а он живёт в presentation).
+7. **Нет логики — нет use case.** Если сценарий только отвечает фиксированным текстом (`/start`,
+   ответ на непонятное сообщение), контроллер берёт текст из presenter напрямую. Use case появляется,
+   когда появляется бизнес-логика (обращение к данным, правила, решения).
 
 ### Как работать с этими правилами
 - **Перед изменением кода:** определить, в каком слое находится каждая новая обязанность. Если
@@ -44,8 +54,10 @@
   (или правило меняется явно, с согласия пользователя).
 - **Правила читать по смыслу, а не буквально.** Если случай не назван здесь явно, но противоречит
   цели правила (use case переиспользуется из любого канала ввода), это всё равно нарушение.
-- **Перед завершением задачи** пройти пункты 1–5 по каждому изменённому файлу в `src/application/`
-  и в ответе пользователю явно написать, что проверка пройдена или что нарушено.
+- **Перед завершением задачи** пройти пункты 1–7 по каждому изменённому файлу в `src/application/`
+  и `src/presentation/` и в ответе пользователю явно написать, что проверка пройдена или что нарушено.
+- **Диаграммы обновляются в той же задаче.** Изменился состав компонентов, сигнатура `execute`, формат
+  результата или текст ответа — обновить `docs/c4/` и `docs/use-cases/user/`, иначе задача не закончена.
 
 ## src/presentation/
 Primary (driving) адаптеры: то, что «пинает» приложение (сейчас — Hono через HTTP).
@@ -62,29 +74,39 @@ Primary (driving) адаптеры: то, что «пинает» приложе
   и собственные исходящие сообщения (`is_echo`), маппит `entry[].messaging[]` → `{chatId, text}`
   и вызывает `chatCommandController.handle` с `instagramApiClient`. Имени пользователя Instagram не присылает.
 - `src/presentation/chat-command-controller.mjs` — `chatCommandController.handle({messenger, chatId, text, firstName})`:
-  единственное место, которое знает синтаксис текстовых команд. Берёт первое слово (регистр не важен,
-  `@имя_бота` отрезается, лишние пробелы игнорируются), по таблице `commandRoutes` выбирает use case и функцию
-  `toInput`, которая превращает слова в типизированный вход (`/convert 12,5 eur rub` → `{amount: 12.5, from, to}`,
-  `/weather Нижний Новгород` → `{city}`), вызывает `useCase.execute(input, dataProviders)` и отправляет ответ
-  через `messenger.sendMessage(chatId, reply)`. Кривой ввод передаётся как пустые/`NaN` поля — решает use case.
-  Новая команда = новый файл сценария + одна строка в `commandRoutes`.
+  единственное место, которое знает синтаксис текстовых команд. Поток: разобрать текст → вызвать use case
+  с типизированным входом → отдать результат presenter'у → отправить `messenger.sendMessage(chatId, reply)`.
+  Берёт первое слово (регистр не важен, `@имя_бота` отрезается, лишние пробелы игнорируются) и выбирает
+  маршрут в `commandRoutes`:
+  - `/start` → `chatReplyPresenter.greeting(firstName)` (без use case);
+  - `/convert 12,5 eur rub` → `convertCurrencyUseCase.execute({amount: 12.5, from, to}, dataProviders)`
+    → `chatReplyPresenter.currencyConversion(result)`;
+  - `/weather Нижний Новгород` → `getWeatherUseCase.execute({city}, dataProviders)` → `chatReplyPresenter.weather(result)`;
+  - всё остальное (текст, неизвестная команда, стикер, фото) → `chatReplyPresenter.commandList()` (без use case).
+  Кривой ввод передаётся в use case как пустые/`NaN` поля — решает use case.
+  Новая команда = use case (если есть логика) + метод presenter'а + одна строка в `commandRoutes`.
+- `src/presentation/chat-reply-presenter.mjs` — `chatReplyPresenter`: все тексты, которые видит пользователь
+  в чате (на русском): `greeting(firstName?)`, `commandList()` (без `/start`), `currencyConversion(result)`,
+  `weather(result)`. Превращает `status` результата в строку, форматирует числа (`Intl.NumberFormat`,
+  результат конвертации до 4 знаков с разделителем тысяч), добавляет подсказки формата команд и эмодзи.
+  Неизвестный `status` показывается как «сервис недоступен».
 - `src/presentation/data-providers.mjs` — `dataProviders = {currencyRates, weatherReports}`: адаптеры данных,
   которые контроллер передаёт в каждый use case вторым аргументом.
-- Здесь живут транспортные детали входа: HTTP, роутинг, адреса, порты, публичный URL webhook'а.
+- Здесь живут транспортные детали входа: HTTP, роутинг, адреса, порты, публичный URL webhook'а,
+  а также синтаксис команд и тексты ответов.
 - Бизнес-логику сюда не кладём.
 
 ## src/application/
-Use case'ы — бизнес-логика бота. Не знают про HTTP, URL, форматы API и синтаксис текстовых команд:
-получают типизированный вход `execute(input, {currencyRates, weatherReports})`, а не слова сообщения.
-Возвращают текст ответа и сами ничего не отправляют:
-- `start-greeting-use-case.mjs` — `execute({firstName?})`: приветствие с именем (или без) и примеры `/convert`, `/weather`;
+Use case'ы — бизнес-логика бота. Не знают про HTTP, URL, форматы API, синтаксис команд и тексты ответов:
+получают типизированный вход `execute(input, {currencyRates, weatherReports})` и возвращают объект-результат
+со `status`. Сами ничего не отправляют и не формируют строк для пользователя.
 - `convert-currency-use-case.mjs` — `execute({amount, from, to}, {currencyRates})`: валидация (сумма — конечное
-  число > 0, коды — три буквы в любом регистре), пересчёт через `currencyRates.getRate`,
-  результат до 4 знаков с разделителем тысяч;
-- `get-weather-use-case.mjs` — `execute({city}, {weatherReports})`: данные через `weatherReports.getCurrentWeather`;
-- `unrecognized-message-use-case.mjs` — `execute()`: всё остальное (текст, неизвестная команда, стикер, фото):
-  «Рад буду помочь, выбери команду» и список `/convert`, `/weather` (без `/start`).
-- Все тексты ответов — на русском, только здесь.
+  число > 0, коды — три буквы в любом регистре, приводятся к верхнему), курс через `currencyRates.getRate`
+  → `{status: "ok", amount, from, to, converted, rate, date}` | `{status: "invalid-request"}`
+  | `{status: "unknown-currency", currency?, from, to}` | `{status: "unavailable"}`.
+- `get-weather-use-case.mjs` — `execute({city}, {weatherReports})`: город не пустой, данные через
+  `weatherReports.getCurrentWeather` → `{status: "ok", weather}` | `{status: "invalid-request"}`
+  | `{status: "city-not-found", city}` | `{status: "unavailable"}` (причину сбоя не передаёт).
 
 ## src/adapters/
 Secondary (driven) адаптеры: низкоуровневая работа с внешними системами.

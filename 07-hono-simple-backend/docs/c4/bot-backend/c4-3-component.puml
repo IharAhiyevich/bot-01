@@ -15,15 +15,14 @@ Container_Boundary(bot_backend, "Bot Backend — Node.js 22, Hono") {
         Component(http_app, "HTTP App", "Hono App (http-app.mjs)", "Монтирует роутеры на /telegram и /instagram, отвечает 404 на остальные адреса")
         Component(telegram_router, "Telegram Webhook Router", "Hono Router (telegram-webhook-router.mjs)", "Проверяет секретный заголовок, игнорирует update без message, маппит message → {chatId, text, firstName}, всегда отвечает 200")
         Component(instagram_router, "Instagram Webhook Router", "Hono Router (instagram-webhook-router.mjs)", "GET — проверка hub.verify_token; POST — проверка HMAC-SHA256 подписи, пропуск is_echo, маппит messaging[] → {chatId, text}")
-        Component(handle_message, "Chat Command Controller", "JavaScript Object (chat-command-controller.mjs)", "Единственное место с синтаксисом текстовых команд: разбирает первое слово (регистр, @имя_бота, пробелы), превращает аргументы в типизированный вход, вызывает use case и отправляет ответ через messenger.sendMessage")
+        Component(chat_controller, "Chat Command Controller", "JavaScript Object (chat-command-controller.mjs)", "Единственное место с синтаксисом текстовых команд: разбирает первое слово (регистр, @имя_бота, пробелы), превращает аргументы в типизированный вход, вызывает use case, отдаёт результат presenter'у и отправляет ответ через messenger.sendMessage")
+        Component(reply_presenter, "Chat Reply Presenter", "JavaScript Object (chat-reply-presenter.mjs)", "Все тексты для чата на русском: greeting, commandList, currencyConversion(result), weather(result); status → строка, форматирование чисел, эмодзи, подсказки формата команд")
         Component(data_providers, "Data Providers", "JavaScript Object (data-providers.mjs)", "Набор адаптеров данных {currencyRates, weatherReports}, который контроллер передаёт в каждый use case")
     }
 
     Boundary(application, "application", "Layer") {
-        Component(start_greeting, "Start Greeting Use Case", "JavaScript Object (start-greeting-use-case.mjs)", "execute({firstName?}): приветствие с именем или без и примеры команд")
-        Component(convert_currency, "Convert Currency Use Case", "JavaScript Object (convert-currency-use-case.mjs)", "execute({amount, from, to}): проверяет сумму и коды валют, пересчитывает, форматирует до 4 знаков")
-        Component(get_weather, "Get Weather Use Case", "JavaScript Object (get-weather-use-case.mjs)", "execute({city}): формирует ответ о погоде")
-        Component(unrecognized, "Unrecognized Message Use Case", "JavaScript Object (unrecognized-message-use-case.mjs)", "Ответ по умолчанию: «Рад буду помочь, выбери команду» и список /convert, /weather")
+        Component(convert_currency, "Convert Currency Use Case", "JavaScript Object (convert-currency-use-case.mjs)", "execute({amount, from, to}, deps): проверяет сумму и коды валют, считает converted = amount × rate; возвращает {status: ok | invalid-request | unknown-currency | unavailable, ...}, без текста")
+        Component(get_weather, "Get Weather Use Case", "JavaScript Object (get-weather-use-case.mjs)", "execute({city}, deps): проверяет, что город не пустой; возвращает {status: ok | invalid-request | city-not-found | unavailable, ...}, без текста")
     }
 
     Boundary(adapters, "adapters", "Layer") {
@@ -45,21 +44,20 @@ Rel(entry_point, telegram_client, "setWebhook(<туннель>/telegram/webhook)
 Rel(http_app, telegram_router, "route('/telegram')")
 Rel(http_app, instagram_router, "route('/instagram')")
 
-Rel(telegram_router, handle_message, "handle({messenger: telegramApiClient, chatId, text, firstName})")
-Rel(instagram_router, handle_message, "handle({messenger: instagramApiClient, chatId, text})")
-Rel(handle_message, data_providers, "Берёт адаптеры данных")
+Rel(telegram_router, chat_controller, "handle({messenger: telegramApiClient, chatId, text, firstName})")
+Rel(instagram_router, chat_controller, "handle({messenger: instagramApiClient, chatId, text})")
+Rel(chat_controller, data_providers, "Берёт адаптеры данных")
 Rel(data_providers, frankfurter_client, "currencyRates")
 Rel(data_providers, weather_client, "weatherReports")
 
-Rel(handle_message, start_greeting, "/start → execute({firstName}, dataProviders)")
-Rel(handle_message, convert_currency, "/convert 12,5 eur rub → execute({amount: 12.5, from, to}, dataProviders)")
-Rel(handle_message, get_weather, "/weather <город> → execute({city}, dataProviders)")
-Rel(handle_message, unrecognized, "всё остальное")
+Rel(chat_controller, convert_currency, "/convert 12,5 eur rub → execute({amount: 12.5, from, to}, dataProviders) → result")
+Rel(chat_controller, get_weather, "/weather <город> → execute({city}, dataProviders) → result")
+Rel(chat_controller, reply_presenter, "greeting(firstName) для /start; commandList() для остального; currencyConversion(result), weather(result)")
 
 Rel(convert_currency, frankfurter_client, "currencyRates.getRate(from, to)")
 Rel(get_weather, weather_client, "weatherReports.getCurrentWeather(city)")
-Rel(handle_message, telegram_client, "messenger.sendMessage(chatId, reply)")
-Rel(handle_message, instagram_client, "messenger.sendMessage(chatId, reply)")
+Rel(chat_controller, telegram_client, "messenger.sendMessage(chatId, reply)")
+Rel(chat_controller, instagram_client, "messenger.sendMessage(chatId, reply)")
 
 Rel(telegram_client, telegram, "sendMessage, setWebhook", "HTTPS, JSON")
 Rel(instagram_client, meta, "POST /v23.0/<IG_ID>/messages", "HTTPS, JSON, Bearer")
