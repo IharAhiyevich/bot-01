@@ -4,7 +4,7 @@
   "description": "",
   "main": "src/index.mjs",
   "scripts": {
-    "start": "node src/index.mjs",
+    "start": "node --env-file=../.env --env-file=../.env.local src/index.mjs",
     "tunnel": "cloudflared tunnel --url http://localhost:3111"
   },
   "keywords": [],

@@ -1,8 +1,8 @@
 import {createHmac, timingSafeEqual} from "node:crypto";
 import {Hono} from "hono";
-import * as secrets from "../../../token.mjs";
 import {instagramApiClient} from "../adapters/instagram-api-client.mjs";
 import {chatCommandController} from "./chat-command-controller.mjs";
+import {config} from "../config.mjs";
 
 // Mounted under /instagram in httpApp, so these routes are GET/POST /instagram/webhook
 export const instagramWebhookRouter = new Hono();
@@ -12,7 +12,7 @@ instagramWebhookRouter.get("/webhook", (c) => {
     const mode = c.req.query("hub.mode");
     const token = c.req.query("hub.verify_token");
 
-    if (mode !== "subscribe" || !secrets.INSTAGRAM_VERIFY_TOKEN || token !== secrets.INSTAGRAM_VERIFY_TOKEN) {
+    if (mode !== "subscribe" || !config.INSTAGRAM_VERIFY_TOKEN || token !== config.INSTAGRAM_VERIFY_TOKEN) {
         return c.text("Forbidden", 403);
     }
 
@@ -23,7 +23,7 @@ instagramWebhookRouter.post("/webhook", async (c) => {
     // Signature is computed over the raw body, so read it as text before parsing
     const rawBody = await c.req.text();
 
-    if (!isValidSignature(rawBody, c.req.header("X-Hub-Signature-256"), secrets.INSTAGRAM_APP_SECRET)) {
+    if (!isValidSignature(rawBody, c.req.header("X-Hub-Signature-256"), config.INSTAGRAM_APP_SECRET)) {
         return c.json({message: "Unauthorized"}, 401);
     }
 

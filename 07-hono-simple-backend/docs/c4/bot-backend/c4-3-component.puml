@@ -9,7 +9,7 @@ System_Ext(frankfurter, "Frankfurter API", "api.frankfurter.dev")
 System_Ext(weatherapi, "WeatherAPI.com", "api.weatherapi.com")
 
 Container_Boundary(bot_backend, "Bot Backend — Node.js 22, Hono") {
-    Component(entry_point, "Entry Point", "JavaScript Module (src/index.mjs)", "Запускает serve() из @hono/node-server на порту 3111 и регистрирует webhook Telegram с публичным адресом туннеля")
+    Component(entry_point, "Entry Point", "JavaScript Module (src/index.mjs)", "Запускает serve() из @hono/node-server на порту 3111 и регистрирует webhook Telegram с публичным адресом туннеля (config.WEBHOOK_BASE_URL)")
 
     Boundary(presentation, "presentation", "Layer") {
         Component(http_app, "HTTP App", "Hono App (http-app.mjs)", "Монтирует роутеры на /telegram и /instagram, отвечает 404 на остальные адреса")
@@ -32,7 +32,7 @@ Container_Boundary(bot_backend, "Bot Backend — Node.js 22, Hono") {
         Component(weather_client, "Weather API Client", "JavaScript Object, fetch (weather-api-client.mjs)", "getCurrentWeather(city) → ok / city-not-found / unavailable; ключ не пишет в логи")
     }
 
-    Component(secrets, "Secrets", "JavaScript Module (../token.mjs, вне git)", "Токены Telegram и Instagram, WEATHER_API_KEY; шаблон — token.example.mjs")
+    Component(secrets, "Config", "JavaScript Module (src/config.mjs)", "Объект config: все переменные из ../.env и ../.env.local (токены Telegram и Instagram, WEATHER_API_KEY, WEBHOOK_BASE_URL) и PORT")
 }
 
 Rel(telegram, http_app, "POST /telegram/webhook", "HTTPS, JSON")
@@ -40,6 +40,7 @@ Rel(meta, http_app, "GET/POST /instagram/webhook", "HTTPS, JSON")
 
 Rel(entry_point, http_app, "Передаёт httpApp.fetch в serve()")
 Rel(entry_point, telegram_client, "setWebhook(<туннель>/telegram/webhook)")
+Rel(entry_point, secrets, "PORT, WEBHOOK_BASE_URL")
 
 Rel(http_app, telegram_router, "route('/telegram')")
 Rel(http_app, instagram_router, "route('/instagram')")

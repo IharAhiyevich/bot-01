@@ -1,6 +1,6 @@
 # Секреты
-token.mjs
 .env
+.env.local
 
 # Настройки IDE и инструментов
 .idea/

@@ -1,13 +1,18 @@
 import {serve} from "@hono/node-server";
 import {httpApp} from "./presentation/http-app.mjs";
 import {telegramApiClient} from "./adapters/telegram-api-client.mjs";
+import {config} from "./config.mjs";
 
-const PORT = Number(process.env.PORT ?? 3111);
-
-serve({fetch: httpApp.fetch, port: PORT}, async (info) => {
+serve({fetch: httpApp.fetch, port: config.PORT}, async (info) => {
     console.log(`Server is running on http://localhost:${info.port}`);
 
-    const webhookUrl = "https://helps-former-island-receiver.trycloudflare.com" + "/telegram/webhook";
-    const result = await telegramApiClient.setWebhook(webhookUrl)
+    const baseUrl = config.WEBHOOK_BASE_URL;
+    if (!baseUrl) {
+        console.error("setWebhook skipped: WEBHOOK_BASE_URL is not set in .env.local");
+        return;
+    }
+
+    const webhookUrl = new URL("/telegram/webhook", baseUrl).toString();
+    const result = await telegramApiClient.setWebhook(webhookUrl);
     console.log("setWebhook:", result);
 });

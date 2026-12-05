@@ -111,7 +111,7 @@ Use case'ы — бизнес-логика бота. Не знают про HTTP,
 ## src/adapters/
 Secondary (driven) адаптеры: низкоуровневая работа с внешними системами.
 - `telegram-api-client.mjs` — `telegramApiClient`: `getUpdates(offset)`, `sendMessage(chatId, text)`,
-  `setWebhook(webhookUrl)` (URL передаёт presentation параметром, секрет берётся из `token.mjs`).
+  `setWebhook(webhookUrl)` (URL передаёт presentation параметром, секрет берётся из `config`).
 - `instagram-api-client.mjs` — `instagramApiClient.sendMessage(recipientId, text)`:
   `POST graph.facebook.com/v23.0/<INSTAGRAM_ACCOUNT_ID>/messages` (токен системного пользователя, «Unified login»).
 - `frankfurter-api-client.mjs` — `frankfurterApiClient.getRate(from, to)`: `GET api.frankfurter.dev/v2/rate/{from}/{to}`
@@ -125,16 +125,27 @@ Secondary (driven) адаптеры: низкоуровневая работа �
 - Все детали внешних API (endpoint'ы, Content-Type, JSON, коды ошибок) — только здесь.
 
 ## Секреты
-Импортируются из `../token.mjs` (корень репозитория курса, на уровень выше этой папки). Не коммитить `token.mjs`.
-Шаблон с заглушками — `../token.example.mjs` (в git).
+Хранятся в `../.env` (корень репозитория курса, на уровень выше этой папки, в `.gitignore`), формат `ИМЯ="значение"`.
+`npm start` загружает его вместе с `../.env.local` через `node --env-file=../.env --env-file=../.env.local`. Не коммитить `.env`.
+`process.env` читает только `src/config.mjs`: он собирает все переменные из `../.env` и `../.env.local`
+(и `PORT`, по умолчанию 3111) в объект `config`. Остальной код импортирует `config` и берёт значения
+оттуда (`config.WEBHOOK_SECRET`); `src/application/` его не импортирует. Новая переменная = строка в `.env`/`.env.local`
++ ключ в `config`.
+Ключ без значения (нет в файлах или пустая строка) `config.mjs` проверяет при старте: если не хватает
+обязательных `TELEGRAM_TOKEN`, `WEBHOOK_SECRET`, приложение падает с одной ошибкой
+`Missing config value: <ключи>. Check environment variables …`; для необязательных (Instagram, `WEATHER_API_KEY`,
+`WEBHOOK_BASE_URL`) печатается предупреждение с тем же текстом, а бот запускается без этой функции.
 - Telegram: `TELEGRAM_TOKEN`, `WEBHOOK_SECRET`.
 - Instagram: `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_ACCOUNT_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_VERIFY_TOKEN`.
 - Погода: `WEATHER_API_KEY` (бесплатный ключ на https://www.weatherapi.com/my/).
-Ключи Instagram и погоды необязательны: их импортируют через `import * as secrets`; без них Telegram-бот
+Ключи Instagram и погоды необязательны: без них Telegram-бот
 запускается, а `/weather` отвечает «Сервис погоды сейчас недоступен».
 
 ## Точка входа и запуск
-- `src/index.mjs` запускает `serve` с `httpApp.fetch` и в колбэке регистрирует webhook Telegram через `telegramApiClient.setWebhook`.
-- Сначала `npm run tunnel`, адрес `https://...trycloudflare.com` подставить в `src/index.mjs`, затем `npm start`.
+- `src/index.mjs` запускает `serve` с `httpApp.fetch` на `config.PORT` и в колбэке регистрирует webhook Telegram через `telegramApiClient.setWebhook`.
+- Публичный адрес туннеля — переменная `WEBHOOK_BASE_URL` в `../.env.local` (в `.gitignore`); `src/index.mjs`
+  добавляет к нему `/telegram/webhook`. Без неё сервер стартует, но webhook не регистрирует.
+- Сначала `npm run tunnel`, адрес `https://...trycloudflare.com` записать в `WEBHOOK_BASE_URL` в `../.env.local`, затем `npm start`
+  (загружает `../.env` и `../.env.local`; оба файла должны существовать).
 - Вебхук Instagram регистрируется вручную в панели Meta: `https://<туннель>/instagram/webhook`.
   После перезапуска туннеля адрес нужно обновить и там.

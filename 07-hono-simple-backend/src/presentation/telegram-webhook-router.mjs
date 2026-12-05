@@ -1,13 +1,13 @@
 import {Hono} from "hono";
-import {WEBHOOK_SECRET} from "../../../token.mjs";
 import {telegramApiClient} from "../adapters/telegram-api-client.mjs";
 import {chatCommandController} from "./chat-command-controller.mjs";
+import {config} from "../config.mjs";
 
 // Mounted under /telegram in httpApp, so this route is POST /telegram/webhook
 export const telegramWebhookRouter = new Hono();
 
 telegramWebhookRouter.post("/webhook", async (c) => {
-    if (c.req.header("X-Telegram-Bot-Api-Secret-Token") !== WEBHOOK_SECRET) {
+    if (c.req.header("X-Telegram-Bot-Api-Secret-Token") !== config.WEBHOOK_SECRET) {
         return c.json({message: "Unauthorized"}, 401);
     }
 

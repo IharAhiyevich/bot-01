@@ -1,5 +1,4 @@
-// Namespace import: WEATHER_API_KEY is optional, so the bot still starts without it
-import * as secrets from "../../../token.mjs";
+import {config} from "../config.mjs";
 
 // WeatherAPI.com error code for "No matching location found"
 const LOCATION_NOT_FOUND = 1006;
@@ -10,13 +9,13 @@ export const weatherApiClient = {
 
     // getCurrentWeather("Минск") → {status: "ok", weather: {city, country, localTime, description, ...}}
     async getCurrentWeather(city) {
-        if (!secrets.WEATHER_API_KEY) {
-            console.error("WeatherAPI request skipped: WEATHER_API_KEY is not set in token.mjs");
+        if (!config.WEATHER_API_KEY) {
+            console.error("WeatherAPI request skipped: WEATHER_API_KEY is not set in .env");
             return {status: "unavailable"};
         }
 
         const url = new URL(`${this.baseUrl}/current.json`);
-        url.search = new URLSearchParams({key: secrets.WEATHER_API_KEY, q: city, lang: "ru"}).toString();
+        url.search = new URLSearchParams({key: config.WEATHER_API_KEY, q: city, lang: "ru"}).toString();
 
         try {
             const response = await fetch(url, {signal: AbortSignal.timeout(this.timeoutMs)});

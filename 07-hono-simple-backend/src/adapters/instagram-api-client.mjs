@@ -1,5 +1,4 @@
-// Namespace import: Instagram keys are optional, so the Telegram bot still starts without them
-import * as secrets from "../../../token.mjs";
+import {config} from "../config.mjs";
 
 export const instagramApiClient = {
     // "Unified login" issues a Facebook system user token (EAA...), which graph.instagram.com rejects
@@ -7,11 +6,11 @@ export const instagramApiClient = {
 
     // Replies are allowed only within 24 hours after the user's last message
     async sendMessage(recipientId, text) {
-        const response = await fetch(`${this.baseUrl}/${secrets.INSTAGRAM_ACCOUNT_ID}/messages`, {
+        const response = await fetch(`${this.baseUrl}/${config.INSTAGRAM_ACCOUNT_ID}/messages`, {
             method: "POST",
             headers: {
                 "Content-Type": "application/json",
-                Authorization: `Bearer ${secrets.INSTAGRAM_ACCESS_TOKEN}`,
+                Authorization: `Bearer ${config.INSTAGRAM_ACCESS_TOKEN}`,
             },
             body: JSON.stringify({recipient: {id: recipientId}, message: {text}}),
         });
