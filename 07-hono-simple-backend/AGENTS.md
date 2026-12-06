@@ -146,12 +146,18 @@ Secondary (driven) адаптеры: низкоуровневая работа �
 
 ## Точка входа и запуск
 - `src/index.mjs` запускает `serve` с `httpApp.fetch` на `config.PORT` и в колбэке регистрирует webhook Telegram через `telegramApiClient.setWebhook`.
-- Публичный адрес туннеля — переменная `WEBHOOK_BASE_URL` в `.env.local` (в `.gitignore`); `src/index.mjs`
-  добавляет к нему `/telegram/webhook`. Без неё сервер стартует, но webhook не регистрирует.
+- Публичный адрес бота — переменная `WEBHOOK_BASE_URL`; `src/index.mjs` добавляет к нему `/telegram/webhook`.
+  Без неё сервер стартует, но webhook не регистрирует.
 - Node 24 (`.nvmrc`), менеджер пакетов pnpm (`packageManager` в `package.json`, включается `corepack enable`).
-- Сначала `pnpm run tunnel`, адрес `https://...trycloudflare.com` записать в `WEBHOOK_BASE_URL` в `.env.local`, затем `pnpm start`
-  (`pnpm start` = `node src/index.mjs`; `.env` и `.env.local` подхватывает `config.mjs`).
-- Render: Root Directory `07-hono-simple-backend`, Build Command `pnpm install`, Start Command `pnpm run start`;
-  секреты и `WEBHOOK_BASE_URL=https://<сервис>.onrender.com` — в Environment сервиса, `PORT` задаёт Render.
-- Вебхук Instagram регистрируется вручную в панели Meta: `https://<туннель>/instagram/webhook`.
-  После перезапуска туннеля адрес нужно обновить и там.
+- Два окружения (диаграммы: `docs/c4/c4-deployment-production.puml`, `docs/c4/c4-deployment-staging.puml`):
+  - **production — Render** (render.com, Web Service): Root Directory `07-hono-simple-backend`,
+    Build Command `pnpm install --frozen-lockfile`, Start Command `pnpm run start`. Секреты — в Environment сервиса
+    или Secret File `.env`; `WEBHOOK_BASE_URL=https://<сервис>.onrender.com`; `PORT` задаёт Render.
+    Вебхук Instagram в панели Meta: `https://<сервис>.onrender.com/instagram/webhook`.
+  - **staging — ноутбук разработчика + Cloudflare Tunnel**: сначала `pnpm run tunnel`, адрес `https://...trycloudflare.com`
+    записать в `WEBHOOK_BASE_URL` в `.env.local`, затем `pnpm start` (`node src/index.mjs`; `.env` и `.env.local`
+    подхватывает `config.mjs`). Вебхук Instagram в панели Meta: `https://<туннель>/instagram/webhook`;
+    после перезапуска туннеля адрес нужно обновить и там.
+- Бот один (один `TELEGRAM_TOKEN`, одно приложение Meta), поэтому webhook указывает только на одно окружение:
+  запуск staging перенаправляет Telegram на туннель, и production перестаёт получать сообщения.
+  Чтобы вернуть production, перезапустить сервис на Render; адрес в панели Meta поменять обратно вручную.

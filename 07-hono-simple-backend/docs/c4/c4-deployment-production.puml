@@ -1,0 +1,40 @@
+@startuml C4_Deployment_Production
+!include https://raw.githubusercontent.com/plantuml-stdlib/C4-PlantUML/master/C4_Deployment.puml
+
+title Диаграмма развёртывания (дополнительное представление) — Бот: валюты и погода (production: Render)
+
+Person(telegram_user, "Пользователь Telegram", "Пишет боту в Telegram")
+Person(instagram_user, "Пользователь Instagram", "Пишет бизнес-аккаунту бота в Instagram Direct")
+
+' Third-party systems: not our containers, they live outside our infrastructure nodes
+System_Ext(telegram, "Telegram Bot API", "api.telegram.org")
+System_Ext(meta, "Meta Graph API", "graph.facebook.com, Instagram Messaging")
+System_Ext(frankfurter, "Frankfurter API", "api.frankfurter.dev, курсы валют")
+System_Ext(weatherapi, "WeatherAPI.com", "api.weatherapi.com, текущая погода")
+
+Deployment_Node(render, "Render", "render.com, Web Service") {
+    Deployment_Node(render_edge, "Публичный адрес сервиса", "HTTPS, https://<сервис>.onrender.com; TLS завершает Render")
+    Deployment_Node(render_instance, "Инстанс Web Service", "Linux, 1 инстанс; Root Directory 07-hono-simple-backend") {
+        Deployment_Node(node_runtime, "Node.js", "Node.js 24 (.nvmrc), pnpm install --frozen-lockfile → pnpm run start") {
+            Container(bot_backend, "Bot Backend", "Node.js 24, Hono", "HTTP-сервер на PORT от Render (10000): webhook'и Telegram и Instagram, команды /start, /convert, /weather")
+        }
+        Deployment_Node(render_env, "Environment / Secret File .env", "Настройки сервиса Render", "Секреты Telegram, Instagram, WEATHER_API_KEY; WEBHOOK_BASE_URL = адрес сервиса; PORT")
+    }
+}
+
+Rel(telegram_user, telegram, "Сообщение / ответ")
+Rel(instagram_user, meta, "Сообщение в Direct / ответ")
+
+Rel(telegram, render_edge, "POST /telegram/webhook", "HTTPS")
+Rel(meta, render_edge, "GET/POST /instagram/webhook (адрес вручную в панели Meta)", "HTTPS")
+Rel(render_edge, bot_backend, "Проксирует запросы", "HTTP, PORT")
+Rel(bot_backend, render_env, "Загрузка при старте (config.mjs)", "process.env, process.loadEnvFile")
+
+Rel(bot_backend, telegram, "setWebhook на адрес сервиса при старте, sendMessage", "HTTPS, JSON")
+Rel(bot_backend, meta, "POST /v23.0/<IG_ID>/messages", "HTTPS, JSON")
+Rel(bot_backend, frankfurter, "GET /v2/rate/{из}/{в}", "HTTPS, JSON")
+Rel(bot_backend, weatherapi, "GET /v1/current.json", "HTTPS, JSON")
+
+SHOW_LEGEND()
+
+@enduml
