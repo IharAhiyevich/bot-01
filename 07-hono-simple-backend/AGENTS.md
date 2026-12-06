@@ -154,9 +154,10 @@ Secondary (driven) адаптеры: низкоуровневая работа �
     описаны в Blueprint `../render.yaml` (корень репозитория): Root Directory `07-hono-simple-backend`,
     Build Command `pnpm install --frozen-lockfile`, Start Command `pnpm run start`, Build Filter — коммиты, которые
     меняют только `docs/**` и `*.md`, не деплоятся. Render применяет файл при каждом пуше в `main`; поля из него
-    в панели не менять — перезапишутся. Секреты в `render.yaml` не пишутся: они в Environment сервиса
-    или Secret File `.env` в панели; `WEBHOOK_BASE_URL=https://<сервис>.onrender.com`; `PORT` задаёт Render.
-    Вебхук Instagram в панели Meta: `https://<сервис>.onrender.com/instagram/webhook`.
+    в панели не менять — перезапишутся. Адрес сервиса `https://bot-01-pgeq.onrender.com` (не секрет) задан
+    в `render.yaml` как `WEBHOOK_BASE_URL`. Секреты в `render.yaml` не пишутся: они в Environment сервиса
+    или Secret File `.env` в панели; `PORT` задаёт Render.
+    Вебхук Instagram в панели Meta: `https://bot-01-pgeq.onrender.com/instagram/webhook`.
   - **staging — ноутбук разработчика + Cloudflare Tunnel**: сначала `pnpm run tunnel`, адрес `https://...trycloudflare.com`
     записать в `WEBHOOK_BASE_URL` в `.env.local`, затем `pnpm start` (`node src/index.mjs`; `.env` и `.env.local`
     подхватывает `config.mjs`). Вебхук Instagram в панели Meta: `https://<туннель>/instagram/webhook`;

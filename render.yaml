@@ -17,3 +17,7 @@ services:
       ignoredPaths:
         - 07-hono-simple-backend/docs/**
         - 07-hono-simple-backend/**/*.md
+    envVars:
+      # Public address of this service, not a secret: the bot registers its Telegram webhook on it at startup.
+      - key: WEBHOOK_BASE_URL
+        value: https://bot-01-pgeq.onrender.com
