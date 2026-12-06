@@ -21,7 +21,7 @@ Deployment_Node(dev_mac, "Ноутбук разработчика", "macOS") {
     Deployment_Node(node_runtime, "Node.js", "Node.js 24 (.nvmrc), pnpm start") {
         Container(bot_backend, "Bot Backend", "Node.js 22, Hono", "HTTP-сервер на localhost:3111: webhook'и Telegram и Instagram, команды /start, /convert, /weather")
     }
-    Deployment_Node(token_file, ".env, .env.local", "Файлы в корне репозитория курса, в .gitignore", "Секреты Telegram, Instagram и WEATHER_API_KEY; адрес туннеля WEBHOOK_BASE_URL")
+    Deployment_Node(token_file, ".env, .env.local", "Файлы в папке проекта, в .gitignore", "Секреты Telegram, Instagram и WEATHER_API_KEY; адрес туннеля WEBHOOK_BASE_URL")
 }
 
 Rel(telegram_user, telegram, "Сообщение / ответ")

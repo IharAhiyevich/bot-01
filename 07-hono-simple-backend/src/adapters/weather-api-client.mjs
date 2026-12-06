@@ -10,7 +10,7 @@ export const weatherApiClient = {
     // getCurrentWeather("Минск") → {status: "ok", weather: {city, country, localTime, description, ...}}
     async getCurrentWeather(city) {
         if (!config.WEATHER_API_KEY) {
-            console.error("WeatherAPI request skipped: WEATHER_API_KEY is not set in .env");
+            console.error("WeatherAPI request skipped: WEATHER_API_KEY is not set");
             return {status: "unavailable"};
         }
 
