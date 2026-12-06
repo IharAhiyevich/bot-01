@@ -12,7 +12,7 @@ System_Ext(meta, "Meta Graph API", "graph.facebook.com, Instagram Messaging")
 System_Ext(frankfurter, "Frankfurter API", "api.frankfurter.dev, курсы валют")
 System_Ext(weatherapi, "WeatherAPI.com", "api.weatherapi.com, текущая погода")
 
-Deployment_Node(render, "Render", "render.com, Web Service") {
+Deployment_Node(render, "Render", "render.com, Web Service bot-01, регион Virginia; настройки — Blueprint render.yaml") {
     Deployment_Node(render_edge, "Публичный адрес сервиса", "HTTPS, https://<сервис>.onrender.com; TLS завершает Render")
     Deployment_Node(render_instance, "Инстанс Web Service", "Linux, 1 инстанс; Root Directory 07-hono-simple-backend") {
         Deployment_Node(node_runtime, "Node.js", "Node.js 24 (.nvmrc), pnpm install --frozen-lockfile → pnpm run start") {

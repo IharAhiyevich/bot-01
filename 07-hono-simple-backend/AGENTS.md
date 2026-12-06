@@ -150,9 +150,12 @@ Secondary (driven) адаптеры: низкоуровневая работа �
   Без неё сервер стартует, но webhook не регистрирует.
 - Node 24 (`.nvmrc`), менеджер пакетов pnpm (`packageManager` в `package.json`, включается `corepack enable`).
 - Два окружения (диаграммы: `docs/c4/c4-deployment-production.puml`, `docs/c4/c4-deployment-staging.puml`):
-  - **production — Render** (render.com, Web Service): Root Directory `07-hono-simple-backend`,
-    Build Command `pnpm install --frozen-lockfile`, Start Command `pnpm run start`. Секреты — в Environment сервиса
-    или Secret File `.env`; `WEBHOOK_BASE_URL=https://<сервис>.onrender.com`; `PORT` задаёт Render.
+  - **production — Render** (render.com, Web Service `bot-01`, регион Virginia, бесплатный тариф). Настройки сервиса
+    описаны в Blueprint `../render.yaml` (корень репозитория): Root Directory `07-hono-simple-backend`,
+    Build Command `pnpm install --frozen-lockfile`, Start Command `pnpm run start`, Build Filter — коммиты, которые
+    меняют только `docs/**` и `*.md`, не деплоятся. Render применяет файл при каждом пуше в `main`; поля из него
+    в панели не менять — перезапишутся. Секреты в `render.yaml` не пишутся: они в Environment сервиса
+    или Secret File `.env` в панели; `WEBHOOK_BASE_URL=https://<сервис>.onrender.com`; `PORT` задаёт Render.
     Вебхук Instagram в панели Meta: `https://<сервис>.onrender.com/instagram/webhook`.
   - **staging — ноутбук разработчика + Cloudflare Tunnel**: сначала `pnpm run tunnel`, адрес `https://...trycloudflare.com`
     записать в `WEBHOOK_BASE_URL` в `.env.local`, затем `pnpm start` (`node src/index.mjs`; `.env` и `.env.local`

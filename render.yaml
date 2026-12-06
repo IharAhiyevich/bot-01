@@ -1,0 +1,19 @@
+# Render Blueprint: production settings of the bot (07-hono-simple-backend).
+# Render syncs this file on every push to main; fields listed here override the dashboard.
+# Secrets are not stored here: they stay in the service's Environment or Secret File .env in the dashboard.
+services:
+  - type: web
+    name: bot-01
+    runtime: node
+    region: virginia
+    plan: free
+    branch: main
+    rootDir: 07-hono-simple-backend
+    buildCommand: pnpm install --frozen-lockfile
+    startCommand: pnpm run start
+    # Commits that touch only documentation do not trigger a deploy.
+    # Paths are relative to the repository root.
+    buildFilter:
+      ignoredPaths:
+        - 07-hono-simple-backend/docs/**
+        - 07-hono-simple-backend/**/*.md
