@@ -32,7 +32,7 @@ Container_Boundary(bot_backend, "Bot Backend — Node.js 22, Hono") {
         Component(weather_client, "Weather API Client", "JavaScript Object, fetch (weather-api-client.mjs)", "getCurrentWeather(city) → ok / city-not-found / unavailable; ключ не пишет в логи")
     }
 
-    Component(secrets, "Config", "JavaScript Module (src/config.mjs)", "Объект config: все переменные из ../.env и ../.env.local (токены Telegram и Instagram, WEATHER_API_KEY, WEBHOOK_BASE_URL) и PORT")
+    Component(secrets, "Config", "JavaScript Module (src/config.mjs)", "Объект config: все переменные из окружения, ../.env и ../.env.local (если файлы есть) (токены Telegram и Instagram, WEATHER_API_KEY, WEBHOOK_BASE_URL) и PORT")
 }
 
 Rel(telegram, http_app, "POST /telegram/webhook", "HTTPS, JSON")

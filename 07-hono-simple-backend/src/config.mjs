@@ -1,8 +1,19 @@
 // Single place that reads environment variables.
-// Values come from ../.env (secrets) and ../.env.local (tunnel address), both loaded by "npm start".
+// Locally values come from ../.env (secrets) and ../.env.local (tunnel address), loaded here if the files exist.
+// On a hosting (Render) the files are absent and the variables are set in the hosting's environment settings.
+// A variable already present in the environment is not overridden by the files.
 // A key without a value (absent or empty) is reported at startup:
 // - required keys stop the app with one error listing every missing key;
 // - optional keys only print a warning: the bot starts, the feature that needs the key is turned off.
+
+import {existsSync} from "node:fs";
+
+for (const file of ["../../.env", "../../.env.local"]) {
+    const path = new URL(file, import.meta.url);
+    if (existsSync(path)) {
+        process.loadEnvFile(path);
+    }
+}
 
 const missingRequired = [];
 
@@ -15,7 +26,7 @@ function readEnv(name, {required}) {
     if (required) {
         missingRequired.push(name);
     } else {
-        console.warn(`Missing config value: ${name}. Check environment variables (../.env, ../.env.local); the feature that needs it is turned off`);
+        console.warn(`Missing config value: ${name}. Check environment variables (../.env, ../.env.local or hosting settings); the feature that needs it is turned off`);
     }
     return undefined;
 }
@@ -42,5 +53,5 @@ export const config = {
 };
 
 if (missingRequired.length > 0) {
-    throw new Error(`Missing config value: ${missingRequired.join(", ")}. Check environment variables (../.env, ../.env.local)`);
+    throw new Error(`Missing config value: ${missingRequired.join(", ")}. Check environment variables (../.env, ../.env.local or hosting settings)`);
 }

@@ -126,8 +126,10 @@ Secondary (driven) адаптеры: низкоуровневая работа �
 
 ## Секреты
 Хранятся в `../.env` (корень репозитория курса, на уровень выше этой папки, в `.gitignore`), формат `ИМЯ="значение"`.
-`npm start` загружает его вместе с `../.env.local` через `node --env-file=../.env --env-file=../.env.local`. Не коммитить `.env`.
-`process.env` читает только `src/config.mjs`: он собирает все переменные из `../.env` и `../.env.local`
+`src/config.mjs` загружает его вместе с `../.env.local` через `process.loadEnvFile`, если файлы существуют
+(переменная, уже заданная в окружении, не перезаписывается). Не коммитить `.env`.
+На хостинге (Render) файлов нет: переменные задаются в настройках окружения сервиса.
+`process.env` читает только `src/config.mjs`: он собирает все переменные из окружения, `../.env` и `../.env.local`
 (и `PORT`, по умолчанию 3111) в объект `config`. Остальной код импортирует `config` и берёт значения
 оттуда (`config.WEBHOOK_SECRET`); `src/application/` его не импортирует. Новая переменная = строка в `.env`/`.env.local`
 + ключ в `config`.
@@ -145,7 +147,10 @@ Secondary (driven) адаптеры: низкоуровневая работа �
 - `src/index.mjs` запускает `serve` с `httpApp.fetch` на `config.PORT` и в колбэке регистрирует webhook Telegram через `telegramApiClient.setWebhook`.
 - Публичный адрес туннеля — переменная `WEBHOOK_BASE_URL` в `../.env.local` (в `.gitignore`); `src/index.mjs`
   добавляет к нему `/telegram/webhook`. Без неё сервер стартует, но webhook не регистрирует.
-- Сначала `npm run tunnel`, адрес `https://...trycloudflare.com` записать в `WEBHOOK_BASE_URL` в `../.env.local`, затем `npm start`
-  (загружает `../.env` и `../.env.local`; оба файла должны существовать).
+- Node 24 (`.nvmrc`), менеджер пакетов pnpm (`packageManager` в `package.json`, включается `corepack enable`).
+- Сначала `pnpm run tunnel`, адрес `https://...trycloudflare.com` записать в `WEBHOOK_BASE_URL` в `../.env.local`, затем `pnpm start`
+  (`pnpm start` = `node src/index.mjs`; `../.env` и `../.env.local` подхватывает `config.mjs`).
+- Render: Root Directory `07-hono-simple-backend`, Build Command `pnpm install`, Start Command `pnpm run start`;
+  секреты и `WEBHOOK_BASE_URL=https://<сервис>.onrender.com` — в Environment сервиса, `PORT` задаёт Render.
 - Вебхук Instagram регистрируется вручную в панели Meta: `https://<туннель>/instagram/webhook`.
   После перезапуска туннеля адрес нужно обновить и там.

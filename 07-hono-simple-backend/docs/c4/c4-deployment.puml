@@ -13,12 +13,12 @@ System_Ext(frankfurter, "Frankfurter API", "api.frankfurter.dev, курсы ва
 System_Ext(weatherapi, "WeatherAPI.com", "api.weatherapi.com, текущая погода")
 
 Deployment_Node(cloudflare_edge, "Cloudflare Edge", "Cloudflare Quick Tunnel, *.trycloudflare.com") {
-    Deployment_Node(public_hostname, "Публичный адрес туннеля", "HTTPS, случайный поддомен; меняется при каждом npm run tunnel")
+    Deployment_Node(public_hostname, "Публичный адрес туннеля", "HTTPS, случайный поддомен; меняется при каждом pnpm run tunnel")
 }
 
 Deployment_Node(dev_mac, "Ноутбук разработчика", "macOS") {
-    Deployment_Node(cloudflared, "cloudflared", "npm run tunnel → cloudflared tunnel --url http://localhost:3111")
-    Deployment_Node(node_runtime, "Node.js", "Node.js 22 (.nvmrc), npm start") {
+    Deployment_Node(cloudflared, "cloudflared", "pnpm run tunnel → cloudflared tunnel --url http://localhost:3111")
+    Deployment_Node(node_runtime, "Node.js", "Node.js 24 (.nvmrc), pnpm start") {
         Container(bot_backend, "Bot Backend", "Node.js 22, Hono", "HTTP-сервер на localhost:3111: webhook'и Telegram и Instagram, команды /start, /convert, /weather")
     }
     Deployment_Node(token_file, ".env, .env.local", "Файлы в корне репозитория курса, в .gitignore", "Секреты Telegram, Instagram и WEATHER_API_KEY; адрес туннеля WEBHOOK_BASE_URL")

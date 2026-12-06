@@ -8,7 +8,7 @@ serve({fetch: httpApp.fetch, port: config.PORT}, async (info) => {
 
     const baseUrl = config.WEBHOOK_BASE_URL;
     if (!baseUrl) {
-        console.error("setWebhook skipped: WEBHOOK_BASE_URL is not set in .env.local");
+        console.error("setWebhook skipped: WEBHOOK_BASE_URL is not set");
         return;
     }
 
